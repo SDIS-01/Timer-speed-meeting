@@ -87,6 +87,7 @@
       <button class="primary" id="go">▶ Démarrer</button>
       <button id="next">Suivant ▶</button>
     </div>
+    <div class="ctl" style="margin-top:8px"><button id="cRepSuiv" class="only-chrono" title="Terminer la répétition en cours">⏭ Répétition suivante</button><button id="cTourSuiv" class="only-chrono" title="Tout le monde a terminé : passer au tour suivant">⏩ Tour suivant</button></div>
     <div class="ctl" style="margin-top:8px"><button id="moins" class="only-chrono">−1 min</button><button id="plus">+1 min</button><button id="reset">Réinitialiser</button></div>
     <div class="hint" id="aide">Espace : démarrer / pause · → : tour suivant · ← : tour précédent</div>
   </div>
@@ -198,7 +199,7 @@ $('#auto').onchange = e => { S.auto = e.target.checked; save(); };
 $('#fs').onclick = () => { if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener('keydown', e => {
   if(/INPUT/.test(document.activeElement.tagName)) return;
-  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } else if(e.key === 'ArrowRight' && ['run','pause','chg'].includes(C.phase)) cSuivante(); return; }
+  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } else if(e.key === 'ArrowRight' && e.shiftKey) cTourSuivant(); else if(e.key === 'ArrowRight' && ['run','pause','chg'].includes(C.phase)) cSuivante(); return; }
   if(e.key === ' '){ e.preventDefault(); demarrerPause(); }
   else if(e.key === 'ArrowRight') suivant();
   else if(e.key === 'ArrowLeft') aller(S.tour - 1);
@@ -311,6 +312,15 @@ function cSuivante(){
   cLancer(C.i + 1, 1);
 }
 $('#moins').onclick = () => cAjout(-60);
+/* tout le monde a terminé avant la fin : on saute le reste du tour */
+function cTourSuivant(){
+  if(!['run','pause','chg'].includes(C.phase)) return;
+  if(C.phase === 'chg') return cLancer(C.i + 1, 1);                // fin de la pause entre les tours
+  C.phase = 'run'; C.k = C.prog[C.i].rep;                         // dernière répétition du tour, puis suite normale
+  cSuivante();
+}
+$('#cTourSuiv').onclick = cTourSuivant;
+$('#cRepSuiv').onclick = () => { if(['run','pause','chg'].includes(C.phase)) cSuivante(); };
 $('#cchg').onchange = e => { C.chg = Math.max(0, +e.target.value || 0); cSave(); cRender(); };
 $('#progAdd').onclick = () => { const l = C.prog[C.prog.length - 1]; C.prog.push({rep:l.rep, dur:l.dur}); cSave(); cRender(); };
 let progBusy = false;
@@ -367,6 +377,9 @@ function cRender(){
   $('#st').textContent = C.phase === 'pret' ? `Prêt — ${nT > 1 ? nT + ' tours, ' : ''}premier tour : ${C.prog[0].rep} × ${C.prog[0].dur} min`
     : C.phase === 'fini' ? 'Programme terminé' : (C.phase === 'pause' ? 'En pause · ' : '') + suite();
   $('#go').textContent = (C.phase === 'run' || C.phase === 'chg') ? '❚❚ Pause' : C.phase === 'pause' ? '▶ Reprendre' : C.phase === 'fini' ? '↻ Relancer' : '▶ Démarrer';
+  const actif = ['run','pause','chg'].includes(C.phase);
+  $('#cRepSuiv').disabled = !actif || C.phase === 'chg'; $('#cTourSuiv').disabled = !actif || (C.i + 1 >= nT && C.phase !== 'chg');
+  $('#cTourSuiv').textContent = C.phase === 'chg' ? '⏩ Démarrer le tour suivant' : '⏩ Tour suivant';
   progTable();
   cTick();
 }
@@ -384,7 +397,7 @@ function cTick(){
 function appliquerMode(){
   document.body.classList.toggle('chrono', MODE === 'chrono');
   $('#durLab').textContent = MODE === 'chrono' ? 'Durée' : "Durée d'un tour";
-  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause · → : passer au segment suivant' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
+  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause · → : répétition suivante · Maj + → : tour suivant' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
   $('#mode').textContent = MODE === 'chrono' ? '👥 Speed meeting' : '⏱ Chrono seul';
   if(MODE !== 'chrono') $('#dur').value = S.dur;
   try{ localStorage.setItem('smTimerMode', MODE); }catch(e){}
