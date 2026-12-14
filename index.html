@@ -50,13 +50,25 @@
   body.chrono .top{grid-template-columns:1fr; max-width:980px; margin:0 auto;}
   body.chrono .clock .cd{font-size:clamp(96px, 20vw, 280px);}
   #mode{font-weight:600;}
+  .prog{display:none; max-width:980px; margin:0 auto 16px; padding:0 16px;}
+  body.chrono .prog{display:block;}
+  .prog .box{background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px;}
+  .prog h2{font-size:15px; margin:0 0 8px; display:flex; justify-content:space-between; align-items:baseline;}
+  .prog h2 span{font-size:12px; font-weight:400; color:var(--muted);}
+  .prog table{border-collapse:collapse; width:100%;}
+  .prog th,.prog td{border-bottom:1px solid var(--line); padding:5px 6px; text-align:center; font-size:13px;}
+  .prog th{font-size:11px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em;}
+  .prog td input{width:80px; text-align:center; padding:5px 6px;}
+  .prog tr.cur td{background:#fff1ef; font-weight:700;} .prog tr.done td{color:#a9a39a;}
+  .prog .x{border:0; background:transparent; color:var(--muted); font-size:15px; padding:2px 8px;}
+  .prog .addrow{margin-top:8px;}
 </style>
 </head>
 <body>
 <header>
   <h1>Timer</h1>
-  <label><span id="durLab">Durée d'un tour</span> (min) <input type="number" id="dur" min="1" max="120" step="1"></label>
-  <label class="only-chrono">Répétitions <input type="number" id="rep" min="1" max="99" step="1"></label>
+  <label class="only-sm"><span id="durLab">Durée d'un tour</span> (min) <input type="number" id="dur" min="1" max="120" step="1"></label>
+  <label class="only-chrono">Pause entre les tours (min) <input type="number" id="cchg" min="0" max="60" step="0.5"></label>
   <label class="only-sm">Changement de table (min) <input type="number" id="chg" min="0" max="30" step="0.5"></label>
   <label class="only-sm"><input type="checkbox" id="auto"> Enchaîner les tours</label>
   <button id="son">🔇 Son</button>
@@ -84,6 +96,12 @@
     <div class="bat" id="bat"></div>
   </div>
 </div>
+<div class="prog"><div class="box">
+  <h2>Programme <span id="progTot"></span></h2>
+  <table><thead><tr><th>Tour</th><th>Répétitions</th><th>Durée d'une répétition (min)</th><th>Durée du tour</th><th></th></tr></thead><tbody id="progRows"></tbody></table>
+  <button class="addrow" id="progAdd">＋ Ajouter un tour</button>
+  <div class="hint" id="progHint">Les tours s'enchaînent, et dans chaque tour les répétitions s'enchaînent, avec un carillon à chaque reprise.</div>
+</div></div>
 <div class="next"><div class="panel">
   <h2 id="nxT">Tour suivant</h2>
   <div class="tables" id="nx"></div>
@@ -174,13 +192,13 @@ $('#prev').onclick = () => aller(S.tour - 1);
 $('#plus').onclick = () => { if(MODE === 'chrono') return cAjout(60); if(S.phase === 'tour' || S.phase === 'change') S.fin += 60; else if(S.phase === 'pause') S.reste += 60; save(); render(); };
 $('#reset').onclick = () => { if(MODE === 'chrono') return cReset(); if(!confirm('Revenir au tour 1, chrono arrêté ?')) return; Object.assign(S, {tour:0, phase:'pret', fin:null, reste:null}); save(); render(); };
 $('#dur').value = S.dur; $('#chg').value = S.chg; $('#auto').checked = S.auto;
-$('#dur').onchange = e => { if(MODE === 'chrono'){ C.dur = Math.max(1, +e.target.value || 10); if(C.phase === 'pret') C.reste = null; cSave(); return render(); } S.dur = Math.max(1, +e.target.value || 20); if(S.phase === 'pret') S.reste = null; save(); render(); };
+$('#dur').onchange = e => { S.dur = Math.max(1, +e.target.value || 20); if(S.phase === 'pret') S.reste = null; save(); render(); };
 $('#chg').onchange = e => { S.chg = Math.max(0, +e.target.value || 0); save(); };
 $('#auto').onchange = e => { S.auto = e.target.checked; save(); };
 $('#fs').onclick = () => { if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener('keydown', e => {
   if(/INPUT/.test(document.activeElement.tagName)) return;
-  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } else if(e.key === 'ArrowRight' && (C.phase === 'run' || C.phase === 'pause')) cSuivante(); return; }
+  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } else if(e.key === 'ArrowRight' && ['run','pause','chg'].includes(C.phase)) cSuivante(); return; }
   if(e.key === ' '){ e.preventDefault(); demarrerPause(); }
   else if(e.key === 'ArrowRight') suivant();
   else if(e.key === 'ArrowLeft') aller(S.tour - 1);
@@ -260,56 +278,113 @@ function tick(){
   cd.style.fontSize = S.phase === 'pause' && r <= 0 ? 'clamp(40px,6vw,80px)' : '';
   $('#pg').style.width = (S.phase === 'pret' ? 0 : S.phase === 'fini' ? 100 : Math.min(100, Math.max(0, (1 - r/tot)*100))) + '%';
 }
-/* ================= Chrono seul : compte à rebours individuel, sans tours ================= */
+/* ================= Chrono seul : programme de tours et de répétitions ================= */
+// prog : [{rep, dur}] ; i : tour en cours (0…), k : répétition en cours (1…) ; phase : pret | run | pause | chg | fini
 const KC = 'smTimerChronoSeul';
-let C = { phase:'pret', fin:null, reste:null, dur:10, rep:1, k:1 };          // pret | run | pause | fini
-try{ Object.assign(C, JSON.parse(localStorage.getItem(KC) || '{}')); }catch(e){}
+let C = { phase:'pret', fin:null, reste:null, prog:[{rep:1, dur:10}], chg:0, i:0, k:1 };
+try{ const o = JSON.parse(localStorage.getItem(KC) || '{}'); Object.assign(C, o);
+     if(!Array.isArray(C.prog) || !C.prog.length) C.prog = [{rep: o.rep || 1, dur: o.dur || 10}]; }catch(e){}
 const cSave = () => { try{ localStorage.setItem(KC, JSON.stringify(C)); }catch(e){} };
-const cRestant = () => C.phase === 'run' ? C.fin - now() : C.reste ?? C.dur*60;
+const seg = () => C.phase === 'chg' ? C.chg*60 : (C.prog[C.i] || C.prog[0]).dur*60;   // durée du segment en cours (s)
+const cRestant = () => (C.phase === 'run' || C.phase === 'chg') ? C.fin - now() : C.reste ?? seg();
+const fmtMin = m => { const t = Math.round(m*60), hh = Math.floor(t/3600), mm = Math.round((t%3600)/60); return hh ? `${hh} h ${String(mm).padStart(2,'0')}` : `${mm} min`; };
 let MODE = /chrono/i.test(location.search + location.hash) ? 'chrono' : (localStorage.getItem('smTimerMode') || 'sm');
+function cLancer(i, k){ C.i = i; C.k = k; C.phase = 'run'; C.fin = now() + C.prog[i].dur*60; C.reste = null; cSave(); carillon(); cRender(); }
 function cGo(){
-  if(C.phase === 'pret' || C.phase === 'fini') C.k = 1;
-  if(C.phase === 'run'){ C.reste = C.fin - now(); C.phase = 'pause'; }
-  else if(C.phase === 'fini'){ C.phase = 'run'; C.fin = now() + C.dur*60; C.reste = null; carillon(); }
-  else { const r = cRestant(); C.phase = 'run'; C.fin = now() + (r > 0 ? r : C.dur*60); C.reste = null; if(r >= C.dur*60) carillon(); }
-  cSave(); render();
+  if(C.phase === 'pret' || C.phase === 'fini') return cLancer(0, 1);
+  if(C.phase === 'run' || C.phase === 'chg'){ C.reste = C.fin - now(); C.pausePhase = C.phase; C.phase = 'pause'; }
+  else if(C.phase === 'pause'){ C.phase = C.pausePhase || 'run'; C.fin = now() + Math.max(1, C.reste); C.reste = null; }
+  cSave(); cRender();
 }
 function cAjout(s){
-  if(C.phase === 'run') C.fin += s;
-  else { C.reste = Math.max(0, cRestant() + s); if(C.phase === 'fini' && C.reste > 0) C.phase = 'pause'; }
-  cSave(); render();
+  if(C.phase === 'run' || C.phase === 'chg') C.fin = Math.max(now() + 1, C.fin + s);
+  else if(C.phase !== 'fini') C.reste = Math.max(0, cRestant() + s);
+  cSave(); cRender();
 }
-function cReset(){ Object.assign(C, {phase:'pret', fin:null, reste:null, k:1}); cSave(); render(); }
-/* occurrence suivante (fin du compte à rebours ou flèche →) */
+function cReset(){ Object.assign(C, {phase:'pret', fin:null, reste:null, i:0, k:1}); cSave(); cRender(); }
+/* segment suivant : répétition suivante, pause entre tours, tour suivant ou fin */
 function cSuivante(){
-  if(C.k < C.rep){ C.k++; C.phase = 'run'; C.fin = now() + C.dur*60; C.reste = null; cSave(); carillon(); return cRender(); }
-  C.phase = 'fini'; C.reste = 0; cSave(); finSon(); cRender();
+  const t = C.prog[C.i];
+  if(C.phase !== 'chg' && C.k < t.rep) return cLancer(C.i, C.k + 1);
+  if(C.i + 1 >= C.prog.length){ C.phase = 'fini'; C.reste = 0; cSave(); finSon(); return cRender(); }
+  if(C.phase !== 'chg' && C.chg > 0){ C.phase = 'chg'; C.fin = now() + C.chg*60; C.reste = null; cSave(); finSon(); return cRender(); }
+  cLancer(C.i + 1, 1);
 }
-$('#rep').onchange = e => { C.rep = Math.max(1, Math.min(99, Math.round(+e.target.value || 1))); if(C.k > C.rep) C.k = C.rep; e.target.value = C.rep; cSave(); render(); };
 $('#moins').onclick = () => cAjout(-60);
+$('#cchg').onchange = e => { C.chg = Math.max(0, +e.target.value || 0); cSave(); cRender(); };
+$('#progAdd').onclick = () => { const l = C.prog[C.prog.length - 1]; C.prog.push({rep:l.rep, dur:l.dur}); cSave(); cRender(); };
+let progBusy = false;
+function progTable(){
+  const enCours = C.phase !== 'pret' && C.phase !== 'fini';
+  const tot = C.prog.reduce((s,t) => s + t.rep*t.dur, 0) + C.chg*(C.prog.length - 1);
+  $('#progTot').textContent = `${C.prog.length} tour${C.prog.length > 1 ? 's' : ''} · durée totale ${fmtMin(tot)}${C.chg > 0 && C.prog.length > 1 ? ' (pauses comprises)' : ''}`;
+  const rows = document.querySelectorAll('#progRows tr');
+  if(rows.length === C.prog.length){                         // même nombre de tours : mise à jour sur place (la saisie n'est pas perdue)
+    rows.forEach((tr, i) => {
+      tr.className = enCours && i === C.i ? 'cur' : (enCours && i < C.i) || C.phase === 'fini' ? 'done' : '';
+      tr.querySelectorAll('input').forEach(inp => { if(inp !== document.activeElement) inp.value = C.prog[i][inp.dataset.f]; });
+      tr.children[3].textContent = fmtMin(C.prog[i].rep*C.prog[i].dur);
+    });
+    return;
+  }
+  progBusy = true;
+  $('#progRows').innerHTML = C.prog.map((t, i) => {
+    const cls = enCours && i === C.i ? 'cur' : (enCours && i < C.i) || C.phase === 'fini' ? 'done' : '';
+    return `<tr class="${cls}"><td><b>${i + 1}</b></td>
+      <td><input type="number" min="1" max="99" step="1" value="${t.rep}" data-f="rep" data-i="${i}"></td>
+      <td><input type="number" min="0.5" max="180" step="0.5" value="${t.dur}" data-f="dur" data-i="${i}"></td>
+      <td>${fmtMin(t.rep*t.dur)}</td>
+      <td>${C.prog.length > 1 ? `<button class="x" data-del="${i}" title="Supprimer ce tour">✕</button>` : ''}</td></tr>`;
+  }).join('');
+  progBusy = false;
+  document.querySelectorAll('#progRows input').forEach(inp => inp.onchange = () => {
+    if(progBusy) return;
+    const i = +inp.dataset.i, f = inp.dataset.f;
+    C.prog[i][f] = f === 'rep' ? Math.max(1, Math.min(99, Math.round(+inp.value || 1))) : Math.max(0.5, Math.min(180, +inp.value || 5));
+    if(C.i === i && C.k > C.prog[i].rep) C.k = C.prog[i].rep;
+    if(C.phase === 'pret') C.reste = null;
+    cSave(); cRender();
+  });
+  document.querySelectorAll('#progRows [data-del]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.del; C.prog.splice(i, 1);
+    if(C.i >= C.prog.length){ C.i = C.prog.length - 1; C.k = 1; } else if(i < C.i) C.i--;
+    cSave(); cRender();
+  });
+}
 function cRender(){
   lastKey = '';
-  $('#dur').value = C.dur; $('#rep').value = C.rep;
-  $('#tr').textContent = C.rep > 1 ? `Chrono — ${C.phase === 'fini' ? C.rep : C.k} / ${C.rep}` : 'Chrono';
-  $('#st').textContent = {pret: C.rep > 1 ? `Prêt — ${C.rep} répétitions de ${C.dur} min` : 'Prêt', run:'En cours', pause:'En pause', fini: C.rep > 1 ? 'Toutes les répétitions sont terminées' : 'Temps écoulé'}[C.phase];
-  $('#go').textContent = C.phase === 'run' ? '❚❚ Pause' : C.phase === 'pause' ? '▶ Reprendre' : C.phase === 'fini' ? '↻ Relancer' : '▶ Démarrer';
+  $('#cchg').value = C.chg;
+  const t = C.prog[C.i] || C.prog[0], nT = C.prog.length;
+  const partT = nT > 1 ? `Tour ${C.phase === 'fini' ? nT : C.i + 1} / ${nT}` : '';
+  const partR = t.rep > 1 ? `répétition ${C.phase === 'fini' ? t.rep : C.k} / ${t.rep}` : '';
+  $('#tr').textContent = C.phase === 'chg' ? `Pause — tour ${C.i + 2} / ${nT} ensuite` : C.phase === 'pret' ? 'Chrono' : [partT, partR].filter(Boolean).join(' — ') || 'Chrono';
+  const suite = () => {
+    if(C.phase === 'chg') return `Ensuite : tour ${C.i + 2} (${C.prog[C.i + 1].rep} × ${C.prog[C.i + 1].dur} min)`;
+    if(C.k < t.rep) return `Ensuite : répétition ${C.k + 1} / ${t.rep}`;
+    if(C.i + 1 < nT) return `Ensuite : ${C.chg > 0 ? 'pause, puis ' : ''}tour ${C.i + 2} (${C.prog[C.i + 1].rep} × ${C.prog[C.i + 1].dur} min)`;
+    return 'Dernière répétition';
+  };
+  $('#st').textContent = C.phase === 'pret' ? `Prêt — ${nT > 1 ? nT + ' tours, ' : ''}premier tour : ${C.prog[0].rep} × ${C.prog[0].dur} min`
+    : C.phase === 'fini' ? 'Programme terminé' : (C.phase === 'pause' ? 'En pause · ' : '') + suite();
+  $('#go').textContent = (C.phase === 'run' || C.phase === 'chg') ? '❚❚ Pause' : C.phase === 'pause' ? '▶ Reprendre' : C.phase === 'fini' ? '↻ Relancer' : '▶ Démarrer';
+  progTable();
   cTick();
 }
 function cTick(){
   let r = cRestant();
-  if(C.phase === 'run' && r <= 0) return cSuivante();
-  if(C.phase === 'run' && r <= 60 && r > 58 && !alerteFaite){ alerteFaite = true; alerte(); }
+  if((C.phase === 'run' || C.phase === 'chg') && r <= 0) return cSuivante();
+  if(C.phase === 'run' && r <= 60 && r > 58 && seg() > 120 && !alerteFaite){ alerteFaite = true; alerte(); }
   if(r > 61) alerteFaite = false;
   const cd = $('#cd');
-  cd.textContent = C.phase === 'fini' ? 'Temps écoulé' : mmss(r);
+  cd.textContent = C.phase === 'fini' ? 'Terminé' : mmss(r);
   cd.className = 'cd' + (C.phase === 'run' && r <= 60 ? ' last' : '') + (C.phase === 'fini' ? ' over' : '');
   cd.style.fontSize = C.phase === 'fini' ? 'clamp(48px,8vw,110px)' : '';
-  $('#pg').style.width = (C.phase === 'pret' ? 0 : Math.min(100, Math.max(0, (1 - r/(C.dur*60))*100))) + '%';
+  $('#pg').style.width = (C.phase === 'pret' ? 0 : C.phase === 'fini' ? 100 : Math.min(100, Math.max(0, (1 - r/seg())*100))) + '%';
 }
 function appliquerMode(){
   document.body.classList.toggle('chrono', MODE === 'chrono');
   $('#durLab').textContent = MODE === 'chrono' ? 'Durée' : "Durée d'un tour";
-  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause · → : passer à la répétition suivante' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
+  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause · → : passer au segment suivant' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
   $('#mode').textContent = MODE === 'chrono' ? '👥 Speed meeting' : '⏱ Chrono seul';
   if(MODE !== 'chrono') $('#dur').value = S.dur;
   try{ localStorage.setItem('smTimerMode', MODE); }catch(e){}
