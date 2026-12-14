@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<title>Timer speed meeting P2A 2027</title>
+<style>
+  :root{ --table:#2a2d33; --red:#b42318; --red-bg:#fde7e5; --ink:#2a2d33; --muted:#6f6a63; --line:#e2ddd5; --bg:#f7f5f2; --soft:#f1efeb; --ok:#2e7d4f; --warn:#a86a00; }
+  *{box-sizing:border-box;}
+  body{font-family:"Segoe UI",Tahoma,Helvetica,Arial,sans-serif; margin:0; color:var(--ink); background:var(--bg); font-size:14px;}
+  header{background:var(--table); color:#fff; border-bottom:4px solid var(--red); padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;}
+  header h1{font-size:17px; margin:0 auto 0 0; font-weight:600;}
+  button,input{font:inherit; padding:7px 12px; border-radius:6px; border:1px solid #d3cdc3; background:#fff; color:var(--ink);}
+  button{cursor:pointer;} button:hover{background:var(--soft);} button:disabled{opacity:.45; cursor:default;}
+  button.primary{background:var(--red); color:#fff; border-color:var(--red);}
+  header button{background:transparent; color:#fff; border-color:#6b6f78;} header button:hover{background:#3a3e46;}
+  header label{font-size:12px; display:flex; gap:6px; align-items:center;}
+  header input[type=number]{width:64px; padding:5px 8px;}
+  .top{display:grid; grid-template-columns:minmax(260px,1fr) 2fr; gap:16px; padding:16px;}
+  .clock{background:#fff; border:1px solid var(--line); border-top:8px solid var(--red); border-radius:12px; padding:18px; text-align:center; display:flex; flex-direction:column; justify-content:center;}
+  .clock .tr{font-size:15px; color:var(--red); font-weight:700; letter-spacing:.02em;}
+  .clock .cd{font-size:clamp(64px, 11vw, 150px); font-weight:700; font-variant-numeric:tabular-nums; line-height:1.05; margin:6px 0;}
+  .clock .cd.last{color:var(--warn);} .clock .cd.over{color:var(--red);}
+  .clock .st{font-size:15px; color:var(--muted); min-height:20px;}
+  .bar{height:10px; background:var(--soft); border-radius:5px; overflow:hidden; margin:10px 0 14px;} .bar i{display:block; height:100%; background:var(--red); transition:width 1s linear;}
+  .ctl{display:flex; gap:8px; justify-content:center; flex-wrap:wrap;}
+  .ctl button{min-width:110px; font-weight:600;}
+  .hint{font-size:11px; color:var(--muted); margin-top:10px;}
+  .panel{background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px;}
+  .panel h2{font-size:15px; margin:0 0 10px;}
+  .tables{display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px;}
+  .t{border:1px solid var(--line); border-left:5px solid var(--table); border-radius:0 8px 8px 0; padding:8px 10px;}
+  .t.libre{border-left-color:#c9c3b8; background:#faf9f6; color:var(--muted);}
+  .t .s{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em;}
+  .t .g{font-size:20px; font-weight:700; margin:2px 0 4px;}
+  .t ul{margin:0; padding-left:16px; font-size:12px;} .t li{margin:1px 0;}
+  .bat{margin-top:12px; font-size:13px;} .bat b{color:var(--red);}
+  .bat span{display:inline-block; background:var(--soft); border-radius:6px; padding:3px 8px; margin:2px 4px 2px 0;}
+  .next{padding:0 16px 16px;}
+  .next .panel{opacity:.85;}
+  .next .t .g{font-size:15px;}
+  table.grid{border-collapse:collapse; width:100%; font-size:12px; margin-top:4px;}
+  .grid th,.grid td{border:1px solid var(--line); padding:4px 6px; text-align:center;}
+  .grid th{background:var(--soft);} .grid tr.cur td,.grid tr.cur th{background:#fff1ef; font-weight:700;}
+  .grid tr.done td{color:#a9a39a;}
+  @media (max-width:820px){ .top{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Speed meeting P2A 2027</h1>
+  <label>Durée d'un tour (min) <input type="number" id="dur" min="1" max="120" step="1"></label>
+  <label>Changement de table (min) <input type="number" id="chg" min="0" max="30" step="0.5"></label>
+  <label><input type="checkbox" id="auto"> Enchaîner les tours</label>
+  <button id="son">🔇 Son</button>
+  <button id="fs">⛶ Plein écran</button>
+</header>
+
+<div class="top">
+  <div class="clock">
+    <div class="tr" id="tr"></div>
+    <div class="cd" id="cd">20:00</div>
+    <div class="bar"><i id="pg" style="width:0%"></i></div>
+    <div class="st" id="st"></div>
+    <div class="ctl" style="margin-top:12px">
+      <button id="prev">◀ Précédent</button>
+      <button class="primary" id="go">▶ Démarrer</button>
+      <button id="next">Suivant ▶</button>
+    </div>
+    <div class="ctl" style="margin-top:8px"><button id="plus">+1 min</button><button id="reset">Réinitialiser</button></div>
+    <div class="hint">Espace : démarrer / pause · → : tour suivant · ← : tour précédent</div>
+  </div>
+  <div class="panel">
+    <h2 id="curT">Rendez-vous du tour</h2>
+    <div class="tables" id="cur"></div>
+    <div class="bat" id="bat"></div>
+  </div>
+</div>
+<div class="next"><div class="panel">
+  <h2 id="nxT">Tour suivant</h2>
+  <div class="tables" id="nx"></div>
+  <table class="grid" id="grid" style="margin-top:14px"></table>
+</div></div>
+
+<script>
+"use strict";
+/* Planning calculé le 10/12/2026 à partir de la revue du P2A 2027 */
+const SPONSORS = ['BOUALLEGUE','GRANDCOLAS','NIDERLENDER','SELLIER','VENAILLE'];
+const GROUPEMENTS = ['COD','DDA','GAAF','GBG','GDB','GFS','GPOS','GPTN','GPVEC','GRH','GSIC','GST','SDO','SDSanté'];
+const PLAN = [
+  {BOUALLEGUE:['SDSanté',['Plan de prévention médicale','Traçabilité des expositions','Application EAP_ICP']],
+   GRANDCOLAS:['GST',['Cité Jean Pépin','Remplacer le VCOM','EPI feux']],
+   NIDERLENDER:['GPTN',['IAppel (4 objectifs)','Projet d\'établissement (3 objectifs)']],
+   SELLIER:['GPVEC',['Plan volontariat — 1re partie']],
+   VENAILLE:['COD',['DIS']]},
+  {BOUALLEGUE:['SDSanté',['Médecins aspirants','ITSP']],
+   GRANDCOLAS:['GSIC',['Réseau radio du futur','Audit sécurité SI','NEXSIS en mobilité']],
+   NIDERLENDER:['GST',['Carburant']],
+   SELLIER:['GPVEC',['Plan volontariat — 2e partie','Livre blanc du management']],
+   VENAILLE:['GDB',['Jassans / Trévoux']]},
+  {BOUALLEGUE:['GPVEC',['Capital santé']],
+   GRANDCOLAS:['GFS',['Guide de l\'activité sportive']],
+   NIDERLENDER:['GAAF',['Fonds de dotation','Contrat projet recherche','SAE']],
+   VENAILLE:['GBG',['Jujurieux / Pont d\'Ain','EPR2','Astreinte Artemare / Culoz','POJ Lagnieu']]},
+  {GRANDCOLAS:['GPTN',['HDS URGSAP','Transformation numérique (3 objectifs)']],
+   NIDERLENDER:['GRH',['CREP','RI de la CAP','Droits et correspondants','Guide emplois opérationnels']],
+   VENAILLE:['GPOS',['Sous-effectifs','Protocole FSI','Club NexSIS']]},
+  {GRANDCOLAS:['DDA',['Transition écologique','Sinistralité véhicules','CTRA / SAMU / SDIS / ATSU']],
+   NIDERLENDER:['GRH',['Maintien dans l\'emploi SPP','Contrat prévoyance','Guide AGATT']],
+   VENAILLE:['SDO',['Tunnels ferroviaires','Spécialités opérationnelles','Contrôle des SLIS']]},
+  {NIDERLENDER:['GFS',['Réforme filière COD','Feuille de route formation']],
+   VENAILLE:['GPVEC',['Belleydoux / Echallon']]}
+];
+const N = PLAN.length;
+
+/* état, gardé sur ce poste : un rechargement de la page ne perd pas le chrono */
+const K = 'smTimerP2A2027';
+let S = { tour:0, phase:'pret', fin:null, reste:null, dur:20, chg:2, auto:false };   // phase : pret | tour | pause | change | fini
+try{ Object.assign(S, JSON.parse(localStorage.getItem(K) || '{}')); }catch(e){}
+const save = () => { try{ localStorage.setItem(K, JSON.stringify(S)); }catch(e){} };
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mmss = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
+const now = () => Date.now()/1000;
+const restant = () => S.phase === 'tour' || S.phase === 'change' ? S.fin - now() : S.reste ?? S.dur*60;
+
+/* ---- son ---- */
+let audio = null, sonOn = false;
+function bip(notes){
+  if(!sonOn || !audio) return;
+  if(audio.state !== 'running') audio.resume().catch(() => {});
+  notes.forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i*0.22;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 1.2);
+  });
+}
+const carillon = () => bip([659, 784, 1047]), alerte = () => bip([880]), finSon = () => bip([1047, 784, 659]);
+$('#son').onclick = async () => {
+  sonOn = !sonOn;
+  if(sonOn){ try{ audio = audio || new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); }catch(e){} carillon(); }
+  $('#son').textContent = sonOn ? '🔔 Son' : '🔇 Son';
+};
+
+/* ---- actions ---- */
+function lancerTour(t){
+  S.tour = t; S.phase = 'tour'; S.fin = now() + S.dur*60; S.reste = null; save(); carillon(); render();
+}
+function demarrerPause(){
+  if(S.phase === 'pret' || S.phase === 'fini') return lancerTour(S.phase === 'fini' ? 0 : S.tour);
+  if(S.phase === 'tour' || S.phase === 'change'){ S.reste = S.fin - now(); S.pausePhase = S.phase; S.phase = 'pause'; }
+  else if(S.phase === 'pause' && S.reste <= 0) return suivant();          // temps écoulé : on passe au tour suivant
+  else if(S.phase === 'pause'){ S.phase = S.pausePhase || 'tour'; S.fin = now() + S.reste; S.reste = null; }
+  save(); render();
+}
+function aller(t){
+  if(t < 0 || t >= N) return;
+  if(S.phase === 'pret'){ S.tour = t; S.reste = null; save(); render(); return; }
+  lancerTour(t);
+}
+function suivant(){ if(S.tour + 1 >= N){ S.phase = 'fini'; S.reste = 0; save(); finSon(); render(); } else aller(S.tour + 1); }
+$('#go').onclick = demarrerPause;
+$('#next').onclick = suivant;
+$('#prev').onclick = () => aller(S.tour - 1);
+$('#plus').onclick = () => { if(S.phase === 'tour' || S.phase === 'change') S.fin += 60; else if(S.phase === 'pause') S.reste += 60; save(); render(); };
+$('#reset').onclick = () => { if(!confirm('Revenir au tour 1, chrono arrêté ?')) return; Object.assign(S, {tour:0, phase:'pret', fin:null, reste:null}); save(); render(); };
+$('#dur').value = S.dur; $('#chg').value = S.chg; $('#auto').checked = S.auto;
+$('#dur').onchange = e => { S.dur = Math.max(1, +e.target.value || 20); if(S.phase === 'pret') S.reste = null; save(); render(); };
+$('#chg').onchange = e => { S.chg = Math.max(0, +e.target.value || 0); save(); };
+$('#auto').onchange = e => { S.auto = e.target.checked; save(); };
+$('#fs').onclick = () => { if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
+document.addEventListener('keydown', e => {
+  if(/INPUT/.test(document.activeElement.tagName)) return;
+  if(e.key === ' '){ e.preventDefault(); demarrerPause(); }
+  else if(e.key === 'ArrowRight') suivant();
+  else if(e.key === 'ArrowLeft') aller(S.tour - 1);
+});
+
+/* ---- affichage ---- */
+function cartes(t, petit){
+  const p = PLAN[t] || {};
+  return SPONSORS.map(s => {
+    const r = p[s];
+    if(!r) return `<div class="t libre"><div class="s">${esc(s)}</div><div class="g">—</div>${petit ? '' : '<ul><li>Pas de rendez-vous</li></ul>'}</div>`;
+    return `<div class="t"><div class="s">Table ${esc(s)}</div><div class="g">${esc(r[0])}</div>${petit ? `<div class="hint" style="margin:0">${r[1].length} projet${r[1].length > 1 ? 's' : ''}</div>` : `<ul>${r[1].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`}</div>`;
+  }).join('');
+}
+const occupes = t => Object.values(PLAN[t] || {}).map(r => r[0]);
+function prochainRdv(g, t){
+  for(let k = t + 1; k < N; k++){ const s = SPONSORS.find(x => PLAN[k][x] && PLAN[k][x][0] === g); if(s) return {tour:k, s}; }
+  return null;
+}
+function battements(t){
+  const libres = GROUPEMENTS.filter(g => !occupes(t).includes(g));
+  if(!libres.length) return '';
+  return `<b>En battement :</b> ` + libres.map(g => { const n = prochainRdv(g, t);
+    return `<span>${esc(g)}${n ? ` → tour ${n.tour + 1}, table ${esc(n.s)}` : ' — terminé'}</span>`; }).join('');
+}
+function grille(){
+  let h = `<tr><th>Tour</th>${SPONSORS.map(s => `<th>${esc(s)}</th>`).join('')}</tr>`;
+  PLAN.forEach((p, t) => {
+    const cls = t === S.tour && S.phase !== 'pret' && S.phase !== 'fini' ? 'cur' : (t < S.tour || S.phase === 'fini') && S.phase !== 'pret' ? 'done' : '';
+    h += `<tr class="${cls}"><th>${t + 1}</th>${SPONSORS.map(s => `<td>${p[s] ? esc(p[s][0]) : '—'}</td>`).join('')}</tr>`;
+  });
+  return h;
+}
+let lastKey = '';
+function render(){
+  const t = S.tour;
+  $('#tr').textContent = S.phase === 'fini' ? 'Speed meeting terminé' : `Tour ${t + 1} sur ${N}` + (S.phase === 'change' ? ' — changement de table' : '');
+  $('#st').textContent = {pret:'Prêt à démarrer', tour:'En cours', pause:'En pause', change:`Changement de table — tour ${t + 2} ensuite`, fini:'Merci à tous'}[S.phase];
+  $('#go').textContent = S.phase === 'pause' && S.reste <= 0 ? 'Tour suivant ▶' : S.phase === 'pause' ? '▶ Reprendre' : (S.phase === 'tour' || S.phase === 'change') ? '❚❚ Pause' : '▶ Démarrer';
+  $('#prev').disabled = t === 0; $('#next').disabled = S.phase === 'fini';
+  const key = t + '|' + S.phase;
+  if(key !== lastKey){
+    lastKey = key;
+    const montre = S.phase === 'change' ? t + 1 : t;
+    $('#curT').textContent = S.phase === 'fini' ? 'Fin de la séance' : `Rendez-vous du tour ${montre + 1}`;
+    $('#cur').innerHTML = S.phase === 'fini' ? '' : cartes(montre, false);
+    $('#bat').innerHTML = S.phase === 'fini' ? '' : battements(montre);
+    const n = montre + 1;
+    $('#nxT').textContent = n < N && S.phase !== 'fini' ? `Tour suivant (${n + 1}) — à préparer` : 'Programme';
+    $('#nx').innerHTML = n < N && S.phase !== 'fini' ? cartes(n, true) : '';
+    $('#grid').innerHTML = grille();
+  }
+  tick();
+}
+let alerteFaite = false;
+function tick(){
+  let r = restant();
+  if((S.phase === 'tour' || S.phase === 'change') && r <= 0){
+    if(S.phase === 'tour'){
+      if(S.tour + 1 >= N){ S.phase = 'fini'; S.reste = 0; save(); finSon(); return render(); }
+      if(S.auto){
+        if(S.chg > 0){ S.phase = 'change'; S.fin = now() + S.chg*60; save(); finSon(); return render(); }
+        return lancerTour(S.tour + 1);
+      }
+      S.phase = 'pause'; S.pausePhase = 'tour'; S.reste = 0; save(); finSon(); return render();   // temps écoulé : l'animateur passe au suivant
+    }
+    return lancerTour(S.tour + 1);                    // fin du changement de table
+  }
+  if(S.phase === 'tour' && r <= 60 && r > 58 && !alerteFaite){ alerteFaite = true; alerte(); }
+  if(r > 61) alerteFaite = false;
+  const tot = S.phase === 'change' ? S.chg*60 : S.dur*60;
+  const cd = $('#cd');
+  cd.textContent = S.phase === 'pause' && r <= 0 ? 'Temps écoulé' : mmss(r);
+  cd.className = 'cd' + (S.phase === 'tour' && r <= 60 ? ' last' : '') + (S.phase === 'pause' && r <= 0 ? ' over' : '');
+  cd.style.fontSize = S.phase === 'pause' && r <= 0 ? 'clamp(40px,6vw,80px)' : '';
+  $('#pg').style.width = (S.phase === 'pret' ? 0 : S.phase === 'fini' ? 100 : Math.min(100, Math.max(0, (1 - r/tot)*100))) + '%';
+}
+setInterval(tick, 250);
+render();
+</script>
+</body>
+</html>
