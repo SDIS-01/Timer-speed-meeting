@@ -56,6 +56,7 @@
 <header>
   <h1>Timer</h1>
   <label><span id="durLab">Durée d'un tour</span> (min) <input type="number" id="dur" min="1" max="120" step="1"></label>
+  <label class="only-chrono">Répétitions <input type="number" id="rep" min="1" max="99" step="1"></label>
   <label class="only-sm">Changement de table (min) <input type="number" id="chg" min="0" max="30" step="0.5"></label>
   <label class="only-sm"><input type="checkbox" id="auto"> Enchaîner les tours</label>
   <button id="son">🔇 Son</button>
@@ -91,32 +92,32 @@
 
 <script>
 "use strict";
-/* Planning calculé le 10/12/2026, mis à jour le 14/12/2026 à partir de la revue du P2A 2027 */
+/* Planning du 14/12/2026 (revue du P2A 2027) : au tour 1, chaque sponsor voit son propre groupement, le DDSIS voit GPTN */
 const SPONSORS = ['BOUALLEGUE','GRANDCOLAS','NIDERLENDER','SELLIER','VENAILLE'];
 const GROUPEMENTS = ['COD','DDA','GAAF','GBG','GDB','GFS','GPOS','GPTN','GPVEC','GRH','GSIC','GST','SDO','SDSanté'];
 const PLAN = [
   {BOUALLEGUE:['SDSanté',['Plan de prévention médicale','Traçabilité des expositions','Application EAP_ICP']],
-   GRANDCOLAS:['GST',['Cité Jean Pépin','Remplacer le VCOM','EPI feux']],
+   GRANDCOLAS:['DDA',['Transition écologique','Sinistralité véhicules','CTRA / SAMU / SDIS / ATSU']],
    NIDERLENDER:['GPTN',['IAppel (4 objectifs)','Projet d\'établissement (3 objectifs)']],
    SELLIER:['GPVEC',['Plan volontariat — 1re partie']],
-   VENAILLE:['COD',['DIS']]},
-  {BOUALLEGUE:['SDSanté',['Médecins aspirants','ITSP']],
-   GRANDCOLAS:['GSIC',['Réseau radio du futur','Audit sécurité SI','NEXSIS en mobilité','Sécuriser électriquement le CTRA']],
-   NIDERLENDER:['GST',['Carburant']],
-   SELLIER:['GPVEC',['Plan volontariat — 2e partie','Livre blanc du management']],
-   VENAILLE:['GDB',['Jassans / Trévoux']]},
-  {BOUALLEGUE:['GPVEC',['Capital santé']],
-   GRANDCOLAS:['GFS',['Guide de l\'activité sportive']],
-   NIDERLENDER:['GAAF',['Fonds de dotation','Contrat projet recherche','SAE']],
-   VENAILLE:['GBG',['Jujurieux / Pont d\'Ain','EPR2','Astreinte Artemare / Culoz','POJ Lagnieu']]},
-  {GRANDCOLAS:['GPTN',['HDS URGSAP (1 objectif)','Transformation numérique (3 objectifs)']],
-   NIDERLENDER:['GRH',['CREP','RI de la CAP','Droits et correspondants','Guide emplois opérationnels']],
-   VENAILLE:['GPOS',['Sous-effectifs','Protocole FSI','Club NexSIS']]},
-  {GRANDCOLAS:['DDA',['Transition écologique','Sinistralité véhicules','CTRA / SAMU / SDIS / ATSU']],
-   NIDERLENDER:['GRH',['Maintien dans l\'emploi SPP','Contrat prévoyance','Guide AGATT']],
    VENAILLE:['SDO',['Tunnels ferroviaires','Spécialités opérationnelles','Contrôle des SLIS']]},
+  {BOUALLEGUE:['SDSanté',['Médecins aspirants','ITSP']],
+   GRANDCOLAS:['GPTN',['HDS URGSAP (1 objectif)','Transformation numérique (3 objectifs)']],
+   NIDERLENDER:['GRH',['CREP','RI de la CAP','Droits et correspondants','Guide emplois opérationnels']],
+   SELLIER:['GPVEC',['Plan volontariat — 2e partie','Livre blanc du management']],
+   VENAILLE:['GBG',['Jujurieux / Pont d\'Ain','EPR2','Astreinte Artemare / Culoz','POJ Lagnieu']]},
+  {BOUALLEGUE:['GPVEC',['Capital santé']],
+   GRANDCOLAS:['GSIC',['Réseau radio du futur','Audit sécurité SI','NEXSIS en mobilité','Sécuriser électriquement le CTRA']],
+   NIDERLENDER:['GRH',['Maintien dans l\'emploi SPP','Contrat prévoyance','Guide AGATT']],
+   VENAILLE:['GPOS',['Sous-effectifs','Protocole FSI','Club NexSIS']]},
+  {GRANDCOLAS:['GST',['Cité Jean Pépin','Remplacer le VCOM','EPI feux']],
+   NIDERLENDER:['GAAF',['Fonds de dotation','Contrat projet recherche','SAE']],
+   VENAILLE:['GPVEC',['Belleydoux / Echallon']]},
+  {GRANDCOLAS:['GFS',['Guide de l\'activité sportive']],
+   NIDERLENDER:['GST',['Carburant']],
+   VENAILLE:['COD',['DIS']]},
   {NIDERLENDER:['GFS',['Réforme filière COD','Feuille de route formation']],
-   VENAILLE:['GPVEC',['Belleydoux / Echallon']]}
+   VENAILLE:['GDB',['Jassans / Trévoux']]}
 ];
 const N = PLAN.length;
 
@@ -179,7 +180,7 @@ $('#auto').onchange = e => { S.auto = e.target.checked; save(); };
 $('#fs').onclick = () => { if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener('keydown', e => {
   if(/INPUT/.test(document.activeElement.tagName)) return;
-  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } return; }
+  if(MODE === 'chrono'){ if(e.key === ' '){ e.preventDefault(); cGo(); } else if(e.key === 'ArrowRight' && (C.phase === 'run' || C.phase === 'pause')) cSuivante(); return; }
   if(e.key === ' '){ e.preventDefault(); demarrerPause(); }
   else if(e.key === 'ArrowRight') suivant();
   else if(e.key === 'ArrowLeft') aller(S.tour - 1);
@@ -261,12 +262,13 @@ function tick(){
 }
 /* ================= Chrono seul : compte à rebours individuel, sans tours ================= */
 const KC = 'smTimerChronoSeul';
-let C = { phase:'pret', fin:null, reste:null, dur:10 };          // pret | run | pause | fini
+let C = { phase:'pret', fin:null, reste:null, dur:10, rep:1, k:1 };          // pret | run | pause | fini
 try{ Object.assign(C, JSON.parse(localStorage.getItem(KC) || '{}')); }catch(e){}
 const cSave = () => { try{ localStorage.setItem(KC, JSON.stringify(C)); }catch(e){} };
 const cRestant = () => C.phase === 'run' ? C.fin - now() : C.reste ?? C.dur*60;
 let MODE = /chrono/i.test(location.search + location.hash) ? 'chrono' : (localStorage.getItem('smTimerMode') || 'sm');
 function cGo(){
+  if(C.phase === 'pret' || C.phase === 'fini') C.k = 1;
   if(C.phase === 'run'){ C.reste = C.fin - now(); C.phase = 'pause'; }
   else if(C.phase === 'fini'){ C.phase = 'run'; C.fin = now() + C.dur*60; C.reste = null; carillon(); }
   else { const r = cRestant(); C.phase = 'run'; C.fin = now() + (r > 0 ? r : C.dur*60); C.reste = null; if(r >= C.dur*60) carillon(); }
@@ -277,19 +279,25 @@ function cAjout(s){
   else { C.reste = Math.max(0, cRestant() + s); if(C.phase === 'fini' && C.reste > 0) C.phase = 'pause'; }
   cSave(); render();
 }
-function cReset(){ Object.assign(C, {phase:'pret', fin:null, reste:null}); cSave(); render(); }
+function cReset(){ Object.assign(C, {phase:'pret', fin:null, reste:null, k:1}); cSave(); render(); }
+/* occurrence suivante (fin du compte à rebours ou flèche →) */
+function cSuivante(){
+  if(C.k < C.rep){ C.k++; C.phase = 'run'; C.fin = now() + C.dur*60; C.reste = null; cSave(); carillon(); return cRender(); }
+  C.phase = 'fini'; C.reste = 0; cSave(); finSon(); cRender();
+}
+$('#rep').onchange = e => { C.rep = Math.max(1, Math.min(99, Math.round(+e.target.value || 1))); if(C.k > C.rep) C.k = C.rep; e.target.value = C.rep; cSave(); render(); };
 $('#moins').onclick = () => cAjout(-60);
 function cRender(){
   lastKey = '';
-  $('#dur').value = C.dur;
-  $('#tr').textContent = 'Chrono';
-  $('#st').textContent = {pret:'Prêt', run:'En cours', pause:'En pause', fini:'Temps écoulé'}[C.phase];
+  $('#dur').value = C.dur; $('#rep').value = C.rep;
+  $('#tr').textContent = C.rep > 1 ? `Chrono — ${C.phase === 'fini' ? C.rep : C.k} / ${C.rep}` : 'Chrono';
+  $('#st').textContent = {pret: C.rep > 1 ? `Prêt — ${C.rep} répétitions de ${C.dur} min` : 'Prêt', run:'En cours', pause:'En pause', fini: C.rep > 1 ? 'Toutes les répétitions sont terminées' : 'Temps écoulé'}[C.phase];
   $('#go').textContent = C.phase === 'run' ? '❚❚ Pause' : C.phase === 'pause' ? '▶ Reprendre' : C.phase === 'fini' ? '↻ Relancer' : '▶ Démarrer';
   cTick();
 }
 function cTick(){
   let r = cRestant();
-  if(C.phase === 'run' && r <= 0){ C.phase = 'fini'; C.reste = 0; cSave(); finSon(); return cRender(); }
+  if(C.phase === 'run' && r <= 0) return cSuivante();
   if(C.phase === 'run' && r <= 60 && r > 58 && !alerteFaite){ alerteFaite = true; alerte(); }
   if(r > 61) alerteFaite = false;
   const cd = $('#cd');
@@ -301,7 +309,7 @@ function cTick(){
 function appliquerMode(){
   document.body.classList.toggle('chrono', MODE === 'chrono');
   $('#durLab').textContent = MODE === 'chrono' ? 'Durée' : "Durée d'un tour";
-  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
+  $('#aide').textContent = MODE === 'chrono' ? 'Espace : démarrer / pause · → : passer à la répétition suivante' : 'Espace : démarrer / pause · → : tour suivant · ← : tour précédent';
   $('#mode').textContent = MODE === 'chrono' ? '👥 Speed meeting' : '⏱ Chrono seul';
   if(MODE !== 'chrono') $('#dur').value = S.dur;
   try{ localStorage.setItem('smTimerMode', MODE); }catch(e){}
